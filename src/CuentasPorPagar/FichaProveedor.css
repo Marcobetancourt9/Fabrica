@@ -183,6 +183,7 @@
 
 .resumen-row .val.green { color: #10b981; }
 .resumen-row .val.highlight { color: #fbbf24; font-size: 1.4rem; }
+.resumen-row .val.highlight.a-favor { color: #38bdf8; }
 
 .resumen-row.total {
   border-top: 1px solid rgba(255, 255, 255, 0.1);

@@ -457,7 +457,12 @@ export const useCuentasPorPagar = (userEmail) => {
       });
     });
 
-    return { totalDeuda, totalPagado, saldoFaltante: Math.max(0, totalDeuda - totalPagado) };
+    return { 
+      totalDeuda, 
+      totalPagado, 
+      saldoFaltante: Math.max(0, totalDeuda - totalPagado),
+      saldoAFavor: Math.max(0, totalPagado - totalDeuda)
+    };
   }, [proveedoresFiltrados, semanasAMostrar, mesFiltro, diaFiltro]);
 
   return {

@@ -68,9 +68,18 @@ const TablaCuentas = ({
                 {semanasAMostrar.map(semana => {
                   const totales = obtenerTotalesSemana(proveedor, semana.key);
                   const deudaMeta = proveedor.deudas?.find(d => d.semana === semana.key) || {};
+                  const esAFavor = totales.pagado > totales.monto;
+                  const estaPagadoCompleto = !esAFavor && (deudaMeta.pagadoCompleto || (totales.monto > 0 && totales.saldo === 0));
+
+                  let claseCelda = 'deuda';
+                  if (esAFavor) {
+                    claseCelda = 'deuda a-favor';
+                  } else if (estaPagadoCompleto) {
+                    claseCelda = 'deuda pagado';
+                  }
 
                   return (
-                    <td key={semana.key} className={deudaMeta.pagadoCompleto || (totales.monto > 0 && totales.saldo === 0) ? 'deuda pagado' : 'deuda'}>
+                    <td key={semana.key} className={claseCelda}>
                       <div className="contenido-deuda">
                         <div className="monto-summary" onClick={() => abrirDetalleProveedor(proveedor, semana.key)}>
                           <div className="summary-row">
@@ -78,9 +87,9 @@ const TablaCuentas = ({
                             <span className="value">${totales.monto.toLocaleString()}</span>
                           </div>
                           <div className="summary-row">
-                            <span className="label">Saldo:</span>
-                            <span className={`value ${totales.saldo > 0 ? 'pendiente' : 'al-dia'}`}>
-                              ${totales.saldo.toLocaleString()}
+                            <span className="label">{esAFavor ? 'A favor:' : 'Saldo:'}</span>
+                            <span className={`value ${totales.saldo > 0 ? 'pendiente' : (esAFavor ? 'a-favor' : 'al-dia')}`}>
+                              ${(esAFavor ? totales.saldoAFavor : totales.saldoPendiente).toLocaleString()}
                             </span>
                           </div>
                         </div>
@@ -89,7 +98,7 @@ const TablaCuentas = ({
                           <label className="checkbox-pagado">
                             <input
                               type="checkbox"
-                              checked={deudaMeta.pagadoCompleto}
+                              checked={Boolean(deudaMeta.pagadoCompleto || esAFavor)}
                               onChange={(e) => actualizarPagoCompleto(proveedor.id, semana.key, e.target.checked)}
                             />
                             <span className="checkmark"></span>
@@ -111,9 +120,21 @@ const TablaCuentas = ({
                   </div>
                 </td>
                 <td className="saldo-pendiente">
-                  <div className="total-monto">
-                    ${calcularSaldoPendienteProveedor(proveedor, semanasAMostrar).toLocaleString()}
-                  </div>
+                  {(() => {
+                    const diff = calcularTotalProveedor(proveedor, semanasAMostrar) - calcularTotalPagado(proveedor, semanasAMostrar);
+                    if (diff < 0) {
+                      return (
+                        <div className="total-monto a-favor" title="Saldo a favor">
+                          +${Math.abs(diff).toLocaleString()} <span style={{ fontSize: '0.72rem', opacity: 0.85 }}>(A favor)</span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="total-monto">
+                        ${diff.toLocaleString()}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="acciones-tabla">
                   <div className="acciones-wrapper">
@@ -154,8 +175,8 @@ const TablaCuentas = ({
               }, 0);
 
               return (
-                <td key={semana.key} className="footer-monto">
-                  ${totalSemana.toLocaleString()}
+                <td key={semana.key} className={`footer-monto ${totalSemana < 0 ? 'a-favor' : ''}`}>
+                  {totalSemana < 0 ? `-$${Math.abs(totalSemana).toLocaleString()}` : `$${totalSemana.toLocaleString()}`}
                 </td>
               );
             })}

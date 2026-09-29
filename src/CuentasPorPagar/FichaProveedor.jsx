@@ -314,8 +314,10 @@ const FichaProveedor = ({
                   <span className="val green">${totalesGenerales.pagado.toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
                 </div>
                 <div className="resumen-row total">
-                  <span>Saldo deudor:</span>
-                  <span className="val highlight">${(Math.max(0, totalesGenerales.deuda - totalesGenerales.pagado)).toLocaleString(undefined, {minimumFractionDigits: 2})}</span>
+                  <span>{totalesGenerales.pagado > totalesGenerales.deuda ? 'Saldo a favor:' : 'Saldo deudor:'}</span>
+                  <span className={`val highlight ${totalesGenerales.pagado > totalesGenerales.deuda ? 'a-favor' : ''}`}>
+                    ${Math.abs(totalesGenerales.deuda - totalesGenerales.pagado).toLocaleString(undefined, {minimumFractionDigits: 2})}
+                  </span>
                 </div>
               </div>
             </div>

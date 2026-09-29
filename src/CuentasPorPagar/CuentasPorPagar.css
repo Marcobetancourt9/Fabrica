@@ -462,6 +462,15 @@
   background-color: rgba(16, 185, 129, 0.25);
 }
 
+.deuda.a-favor {
+  background-color: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.deuda.a-favor:hover {
+  background-color: rgba(56, 189, 248, 0.25);
+}
+
 .contenido-deuda {
   display: flex;
   flex-direction: column;
@@ -1282,6 +1291,17 @@
 
 .summary-row .value.al-dia {
   color: #34d399;
+}
+
+.summary-row .value.a-favor {
+  color: #38bdf8;
+  font-weight: 800;
+}
+
+.total-monto.a-favor,
+.footer-monto.a-favor,
+.resumen-valor.a-favor {
+  color: #38bdf8 !important;
 }
 
 @media (max-width: 768px) {

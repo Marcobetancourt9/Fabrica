@@ -118,7 +118,17 @@ export const obtenerTotalesSemana = (proveedor, semanaKey) => {
     }
   }
 
-  return { monto: montoTotal, pagado: pagadoTotal, saldo: Math.max(0, montoTotal - pagadoTotal) };
+  const saldoNeto = montoTotal - pagadoTotal;
+  const saldoAFavor = Math.max(0, pagadoTotal - montoTotal);
+  const saldoPendiente = Math.max(0, saldoNeto);
+
+  return { 
+    monto: montoTotal, 
+    pagado: pagadoTotal, 
+    saldo: saldoNeto, 
+    saldoAFavor, 
+    saldoPendiente 
+  };
 };
 
 export const calcularTotalProveedor = (proveedor, semanas) => {

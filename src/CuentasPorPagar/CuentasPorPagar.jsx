@@ -82,8 +82,14 @@ const CuentasPorPagar = () => {
           <span className="resumen-valor">${state.totalesGlobales.totalPagado.toLocaleString()}</span>
         </div>
         <div className="resumen-item total">
-          <span className="resumen-label">Saldo Pendiente:</span>
-          <span className="resumen-valor">${state.totalesGlobales.saldoFaltante.toLocaleString()}</span>
+          <span className="resumen-label">
+            {state.totalesGlobales.totalPagado > state.totalesGlobales.totalDeuda ? 'Saldo a Favor:' : 'Saldo Pendiente:'}
+          </span>
+          <span className={`resumen-valor ${state.totalesGlobales.totalPagado > state.totalesGlobales.totalDeuda ? 'a-favor' : ''}`}>
+            ${(state.totalesGlobales.totalPagado > state.totalesGlobales.totalDeuda 
+                ? state.totalesGlobales.saldoAFavor 
+                : state.totalesGlobales.saldoFaltante).toLocaleString()}
+          </span>
         </div>
       </div>
 
