@@ -24,7 +24,8 @@ const FichaProveedor = ({
   onSave,
   puedeEditar = true,
   puedeEliminar = false,
-  onDescargarReporte
+  onDescargarReporte,
+  actualizarNombreProveedor
 }) => {
   const [datosDetalle, setDatosDetalle] = useState({
     rif: proveedor.rif || '',
@@ -37,6 +38,8 @@ const FichaProveedor = ({
   const [fechaActiva, setFechaActiva] = useState(todayStr);
   const [tabActivo, setTabActivo] = useState('diario'); // 'diario' o 'historial'
   const [mesHistorial, setMesHistorial] = useState(new Date().getMonth() + 1); // 1-12
+  const [mostrandoRenombrar, setMostrandoRenombrar] = useState(false);
+  const [nuevoNombre, setNuevoNombre] = useState(proveedor.nombre);
 
   const esDocumentoResta = (tipo) => tipo === 'Nota de Crédito' || tipo === 'Pago';
 
@@ -276,7 +279,147 @@ const FichaProveedor = ({
         <header className="ficha-header">
           <div className="header-info">
             <span className="subtitle">Gestión de Cuentas por Pagar</span>
-            <h1>Ficha de Proveedor: {proveedor.nombre}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'relative' }}>
+              <h1>Ficha de Proveedor: {proveedor.nombre}</h1>
+              {puedeEditar && actualizarNombreProveedor && (
+                <button 
+                  onClick={() => setMostrandoRenombrar(true)}
+                  title="Renombrar proveedor"
+                  className="btn-renombrar-ficha"
+                  style={{ 
+                    background: 'rgba(59, 130, 246, 0.15)', 
+                    border: '1px solid rgba(59, 130, 246, 0.4)', 
+                    color: '#60a5fa',
+                    cursor: 'pointer', 
+                    padding: '8px', 
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    transition: 'all 0.3s ease',
+                    boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.3)';
+                    e.currentTarget.style.transform = 'scale(1.05)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = 'rgba(59, 130, 246, 0.15)';
+                    e.currentTarget.style.transform = 'scale(1)';
+                  }}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                  </svg>
+                </button>
+              )}
+              {mostrandoRenombrar && (
+                <div style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: '0',
+                  marginTop: '10px',
+                  background: 'linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98))',
+                  backdropFilter: 'blur(20px)',
+                  padding: '20px',
+                  borderRadius: '16px',
+                  boxShadow: '0 20px 40px rgba(0,0,0,0.4), inset 0 1px 1px rgba(255,255,255,0.1)',
+                  border: '1px solid rgba(96, 165, 250, 0.3)',
+                  zIndex: 50,
+                  width: '320px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px'
+                }}>
+                  <h4 style={{ margin: 0, color: '#fff', fontSize: '1.1rem', fontWeight: 600 }}>Renombrar Proveedor</h4>
+                  <input
+                    type="text"
+                    value={nuevoNombre}
+                    onChange={(e) => setNuevoNombre(e.target.value)}
+                    autoFocus
+                    placeholder="Nuevo nombre..."
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(255, 255, 255, 0.2)',
+                      background: 'rgba(0, 0, 0, 0.3)',
+                      color: '#fff',
+                      fontSize: '0.95rem',
+                      outline: 'none',
+                      transition: 'all 0.2s'
+                    }}
+                    onFocus={(e) => {
+                      e.target.style.borderColor = '#3b82f6';
+                      e.target.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+                    }}
+                    onBlur={(e) => {
+                      e.target.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                      e.target.style.backgroundColor = 'rgba(0, 0, 0, 0.3)';
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '4px' }}>
+                    <button 
+                      onClick={() => {
+                        setMostrandoRenombrar(false);
+                        setNuevoNombre(proveedor.nombre);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'transparent',
+                        border: '1px solid rgba(255,255,255,0.15)',
+                        color: '#94a3b8',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        fontWeight: 500,
+                        transition: 'all 0.2s'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.target.style.background = 'rgba(239, 68, 68, 0.1)';
+                        e.target.style.color = '#ef4444';
+                        e.target.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.target.style.background = 'transparent';
+                        e.target.style.color = '#94a3b8';
+                        e.target.style.borderColor = 'rgba(255,255,255,0.15)';
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                    <button 
+                      onClick={() => {
+                        if(nuevoNombre.trim() !== '') {
+                          actualizarNombreProveedor(proveedor.id, nuevoNombre);
+                        }
+                        setMostrandoRenombrar(false);
+                      }}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)',
+                        border: 'none',
+                        color: '#fff',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        fontWeight: 500,
+                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
+                        transition: 'all 0.2s'
+                      }}
+                      onMouseEnter={(e) => {
+                        e.target.style.transform = 'translateY(-2px)';
+                        e.target.style.boxShadow = '0 10px 15px -3px rgba(59, 130, 246, 0.4)';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.target.style.transform = 'none';
+                        e.target.style.boxShadow = '0 4px 6px -1px rgba(0, 0, 0, 0.1)';
+                      }}
+                    >
+                      Guardar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-end' }}>
             <button className="btn-close-full" onClick={onClose}>

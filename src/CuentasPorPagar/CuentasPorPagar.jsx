@@ -24,6 +24,7 @@ const CuentasPorPagar = () => {
         puedeEditar={state.puedeEditar}
         puedeEliminar={state.puedeEliminar}
         onDescargarReporte={() => descargarReporteProveedorCSV(state.proveedorSeleccionado, state.semanas)}
+        actualizarNombreProveedor={state.actualizarNombreProveedor}
       />
     );
   }

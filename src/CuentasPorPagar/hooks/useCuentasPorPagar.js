@@ -24,6 +24,7 @@ export const useCuentasPorPagar = (userEmail) => {
   const [semanaAbierta, setSemanaAbierta] = useState(null);
   const [mostrarDropdownSemanas, setMostrarDropdownSemanas] = useState(false);
   const [mostrarHistorial, setMostrarHistorial] = useState(false);
+  const [proveedorARenombrar, setProveedorARenombrar] = useState(null);
 
   const puedeEliminar = userEmail === 'marco.betancourt@correo.unimet.edu.ve';
   const puedeEditar = puedeEliminar || userEmail === 'reinaldo.pinchopan@gmail.com' || userEmail === 'cxp.pinchopan@gmail.com' || userEmail === 'marcobetancourt2006@gmail.com';
@@ -127,6 +128,25 @@ export const useCuentasPorPagar = (userEmail) => {
       } catch (error) {
         console.error('Error local eliminando proveedor:', error);
       }
+    }
+  };
+
+  const actualizarNombreProveedor = async (id, nuevoNombre) => {
+    if (!nuevoNombre.trim()) return;
+    try {
+      setProveedores(proveedores.map(p => 
+        p.id === id ? { ...p, nombre: nuevoNombre } : p
+      ));
+      if (proveedorSeleccionado && proveedorSeleccionado.id === id) {
+        setProveedorSeleccionado({ ...proveedorSeleccionado, nombre: nuevoNombre });
+      }
+      setProveedorARenombrar(null);
+      notificarGuardado('✅ Nombre de proveedor actualizado.');
+      updateDoc(doc(db, 'por_pagar', id), { nombre: nuevoNombre })
+        .then(() => registrarHistorial('EDICIÓN', 'Cuentas por Pagar', id, { nuevoNombre }))
+        .catch(e => console.error('Error sincronizando nombre:', e));
+    } catch (error) {
+      console.error('Error actualizando nombre:', error);
     }
   };
 
@@ -476,7 +496,7 @@ export const useCuentasPorPagar = (userEmail) => {
     valorPagoEditado, setValorPagoEditado, proveedorSeleccionado,
     setProveedorSeleccionado, mostrarModalDetalle, setMostrarModalDetalle,
     semanaAbierta, setSemanaAbierta, mostrarDropdownSemanas, setMostrarDropdownSemanas,
-    mostrarHistorial, setMostrarHistorial,
+    mostrarHistorial, setMostrarHistorial, proveedorARenombrar, setProveedorARenombrar,
 
     // Computed / Helpers
     puedeEliminar, puedeEditar, proveedoresFiltrados, semanasAMostrar, totalesGlobales, semanasFiltradasPorAnio,
@@ -484,6 +504,6 @@ export const useCuentasPorPagar = (userEmail) => {
     // Actions
     agregarProveedor, abrirDetalleProveedor, guardarDetalleProveedor,
     eliminarProveedor, eliminarSemana, actualizarPagoCompleto,
-    actualizarDeuda, actualizarPago, agregarSemana
+    actualizarDeuda, actualizarPago, agregarSemana, actualizarNombreProveedor
   };
 };
