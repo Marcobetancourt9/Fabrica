@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { collection, addDoc, getDocs, updateDoc, doc, deleteDoc, setDoc, getDoc } from 'firebase/firestore';
 import { db } from '../../../credentials';
 import { registrarHistorial } from '../../utils/historial';
-import { ordenarSemanas, generarSemanas2025, notificarGuardado, obtenerTotalesSemana } from '../utils';
+import { ordenarSemanas, generarSemanas2025, notificarGuardado, obtenerTotalesSemana, calcularDesgloseDocumento } from '../utils';
 
 export const useCuentasPorPagar = (userEmail) => {
   const [proveedores, setProveedores] = useState([]);
@@ -440,19 +440,7 @@ export const useCuentasPorPagar = (userEmail) => {
           tieneRegistrosDiarios = true;
           const registrosDia = Array.isArray(diaData) ? diaData : [diaData];
           registrosDia.forEach(d => {
-            const base = parseFloat(d.monto) || 0;
-            const sign = base < 0 ? -1 : 1;
-            const absBase = Math.abs(base);
-            let absIva16 = 0, absIva8 = 0;
-            if (d.tasaIva === 'Manual') {
-              absIva16 = Math.abs(parseFloat(d.ivaManual) || 0);
-            } else {
-              absIva16 = Math.abs(parseFloat(d.iva16) || 0);
-              absIva8 = Math.abs(parseFloat(d.iva8) || 0);
-            }
-            const absRetencion = Math.abs(parseFloat(d.retencion) || 0);
-            const absRetencionIva = Math.abs(parseFloat(d.retencionIva) || 0);
-            const totalDocumentoNeto = (absBase + absIva16 + absIva8) - absRetencion - absRetencionIva;
+            const { sign, totalDocumentoNeto } = calcularDesgloseDocumento(d);
 
             if (d.tipoDocumento === 'Pago') {
               pagadoSemana += totalDocumentoNeto;

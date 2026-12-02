@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { calcularDesgloseDocumento } from './utils';
 import './FichaProveedor.css';
 
 const TIPO_DOC_CONFIG = {
@@ -90,6 +91,18 @@ const FichaProveedor = ({
     } else {
       registroDia.retencionIva = (Math.abs(montoIva) * (parseFloat(pctRetencionIva) / 100)).toFixed(2);
     }
+
+    const pctIslr = Math.max(
+      0,
+      registroDia.porcentajeRetencionIslr === 'Manual'
+        ? (parseFloat(registroDia.porcentajeRetencionIslrManual) || 0)
+        : (parseFloat(registroDia.porcentajeRetencionIslr || '2') || 0)
+    );
+    if (registroDia.aplicaRetencionIslr !== true) {
+      registroDia.retencionIslr = '0';
+    } else {
+      registroDia.retencionIslr = (Math.abs(montoNum) * (pctIslr / 100)).toFixed(2);
+    }
     return registroDia;
   };
 
@@ -103,13 +116,7 @@ const FichaProveedor = ({
   };
 
   const calcularTotalRegistro = (dData) => {
-    const monto = parseFloat(dData.monto) || 0;
-    const iva = dData.tasaIva === 'Manual'
-                ? (parseFloat(dData.ivaManual) || 0)
-                : (parseFloat(dData.iva16) || 0) + (parseFloat(dData.iva8) || 0);
-    const retMunicipal = parseFloat(dData.retencion) || 0;
-    const retIva = parseFloat(dData.retencionIva) || 0;
-    return (Math.abs(monto) + Math.abs(iva)) - retMunicipal - retIva;
+    return calcularDesgloseDocumento(dData).totalDocumentoNeto;
   };
 
   // Acciones
@@ -127,8 +134,11 @@ const FichaProveedor = ({
       ivaManual: '',
       tasaIva: tipoDoc === 'Pago' ? '0' : '16', // Por defecto los pagos son exentos
       porcentajeRetencionIva: '75',
+      porcentajeRetencionIslr: '2',
+      porcentajeRetencionIslrManual: '',
       aplicaRetencionMunicipal: esResta ? false : true,
-      aplicaRetencionIva: esResta ? false : true
+      aplicaRetencionIva: esResta ? false : true,
+      aplicaRetencionIslr: false
     };
     recalcularCamposDerivados(newDoc);
 
@@ -238,13 +248,8 @@ const FichaProveedor = ({
   });
 
   const totalesGenerales = getTodosLosDocumentos().reduce((acc, doc) => {
-    const base = parseFloat(doc.monto) || 0;
-    const sign = base < 0 ? -1 : 1;
-    const iva = doc.tasaIva === 'Manual'
-                ? (parseFloat(doc.ivaManual) || 0)
-                : (parseFloat(doc.iva16) || 0) + (parseFloat(doc.iva8) || 0);
-    let neto = ((Math.abs(base) + Math.abs(iva)) 
-                 - Math.abs(parseFloat(doc.retencion) || 0) - Math.abs(parseFloat(doc.retencionIva) || 0)) * sign;
+    const { sign, totalDocumentoNeto } = calcularDesgloseDocumento(doc);
+    let neto = totalDocumentoNeto * sign;
     let pagado = parseFloat(doc.pagado) || 0;
     
     if (doc.tipoDocumento === 'Pago') {
@@ -576,7 +581,7 @@ const FichaProveedor = ({
                             </div>
 
                             {tipoDoc !== 'Pago' && (
-                              <div className="form-grid-3">
+                              <div className="form-grid-2">
                                 {/* ─── Selector de IVA ─── */}
                                 <div className="f-field iva-field">
                                   <label>Tasa de IVA</label>
@@ -596,31 +601,7 @@ const FichaProveedor = ({
                                     ))}
                                   </div>
                                 </div>
-                                {/* ─── Ret. Municipal auto-calculada (1.25%) ─── */}
-                                <div className="f-field calc">
-                                  <label>
-                                    Ret. Municipal (1,25%)
-                                    <label className="toggle-switch-small">
-                                      <input 
-                                        type="checkbox" 
-                                        checked={dData.aplicaRetencionMunicipal !== false} 
-                                        onChange={(e) => manejarCambioDoc(docId, 'aplicaRetencionMunicipal', e.target.checked)}
-                                        disabled={!puedeEditar}
-                                      />
-                                      <span className="slider-small round"></span>
-                                    </label>
-                                  </label>
-                                  <div className={`auto-calc-display ret-municipal ${dData.aplicaRetencionMunicipal === false ? 'disabled' : ''}`}>
-                                    <span className="auto-calc-icon">🏛️</span>
-                                    <span className="auto-calc-value">${parseFloat(dData.retencion || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                                    <span className="auto-calc-label">{dData.aplicaRetencionMunicipal === false ? 'Desactivado' : 'Auto'}</span>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
 
-                            {tipoDoc !== 'Pago' && (
-                              <div className={`form-grid-${tasaActual !== '0' ? '2' : '2'}`}>
                                 {tasaActual === 'Manual' ? (
                                   <div className="f-field">
                                     <label>Monto IVA Manual</label>
@@ -646,55 +627,158 @@ const FichaProveedor = ({
                                     </div>
                                   </div>
                                 )}
+                              </div>
+                            )}
 
-                              {/* ─── Retención de IVA ─── */}
-                              {tasaActual !== '0' && (
-                                <div className="f-field calc retencion-iva-field">
+                            {tipoDoc !== 'Pago' && (
+                              <div className={`form-grid-${tasaActual !== '0' ? '3' : '2'}`}>
+                                {/* ─── Ret. Municipal auto-calculada (1.25%) ─── */}
+                                <div className="f-field calc">
                                   <label>
-                                    Retención de IVA
+                                    Ret. Municipal (1,25%)
                                     <label className="toggle-switch-small">
                                       <input 
                                         type="checkbox" 
-                                        checked={dData.aplicaRetencionIva !== false} 
-                                        onChange={(e) => manejarCambioDoc(docId, 'aplicaRetencionIva', e.target.checked)}
+                                        checked={dData.aplicaRetencionMunicipal !== false} 
+                                        onChange={(e) => manejarCambioDoc(docId, 'aplicaRetencionMunicipal', e.target.checked)}
                                         disabled={!puedeEditar}
                                       />
                                       <span className="slider-small round"></span>
                                     </label>
                                   </label>
-                                  <div className={`retencion-iva-container ${dData.aplicaRetencionIva === false ? 'disabled' : ''}`}>
-                                    <div className="retencion-pct-selector">
-                                      <button
-                                        type="button"
-                                        disabled={!puedeEditar || dData.aplicaRetencionIva === false}
-                                        className={`pct-option ${(dData.porcentajeRetencionIva || '75') === '75' ? 'selected' : ''}`}
-                                        onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIva', '75')}
-                                      >
-                                        75%
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={!puedeEditar || dData.aplicaRetencionIva === false}
-                                        className={`pct-option ${(dData.porcentajeRetencionIva || '75') === '100' ? 'selected' : ''}`}
-                                        onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIva', '100')}
-                                      >
-                                        100%
-                                      </button>
-                                    </div>
-                                    <div className="auto-calc-display ret-iva">
-                                      <span className="auto-calc-icon">🧾</span>
-                                      <span className="auto-calc-value">${parseFloat(dData.retencionIva || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
-                                      <span className="auto-calc-label">{dData.aplicaRetencionIva === false ? 'Desactivado' : `${dData.porcentajeRetencionIva || '75'}% del IVA`}</span>
-                                    </div>
+                                  <div className={`auto-calc-display ret-municipal ${dData.aplicaRetencionMunicipal === false ? 'disabled' : ''}`}>
+                                    <span className="auto-calc-icon">🏛️</span>
+                                    <span className="auto-calc-value">${parseFloat(dData.retencion || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                    <span className="auto-calc-label">{dData.aplicaRetencionMunicipal === false ? 'Desactivado' : 'Auto'}</span>
                                   </div>
                                 </div>
-                              )}
-                            </div>
+
+                                {/* ─── Retención de IVA ─── */}
+                                {tasaActual !== '0' && (
+                                  <div className="f-field calc retencion-iva-field">
+                                    <label>
+                                      Retención de IVA
+                                      <label className="toggle-switch-small">
+                                        <input 
+                                          type="checkbox" 
+                                          checked={dData.aplicaRetencionIva !== false} 
+                                          onChange={(e) => manejarCambioDoc(docId, 'aplicaRetencionIva', e.target.checked)}
+                                          disabled={!puedeEditar}
+                                        />
+                                        <span className="slider-small round"></span>
+                                      </label>
+                                    </label>
+                                    <div className={`retencion-iva-container ${dData.aplicaRetencionIva === false ? 'disabled' : ''}`}>
+                                      <div className="retencion-pct-selector">
+                                        <button
+                                          type="button"
+                                          disabled={!puedeEditar || dData.aplicaRetencionIva === false}
+                                          className={`pct-option ${(dData.porcentajeRetencionIva || '75') === '75' ? 'selected' : ''}`}
+                                          onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIva', '75')}
+                                        >
+                                          75%
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!puedeEditar || dData.aplicaRetencionIva === false}
+                                          className={`pct-option ${(dData.porcentajeRetencionIva || '75') === '100' ? 'selected' : ''}`}
+                                          onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIva', '100')}
+                                        >
+                                          100%
+                                        </button>
+                                      </div>
+                                      <div className="auto-calc-display ret-iva">
+                                        <span className="auto-calc-icon">🧾</span>
+                                        <span className="auto-calc-value">${parseFloat(dData.retencionIva || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                        <span className="auto-calc-label">{dData.aplicaRetencionIva === false ? 'Desactivado' : `${dData.porcentajeRetencionIva || '75'}% del IVA`}</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* ─── Retención ISLR ─── */}
+                                {(() => {
+                                  const aplicaIslr = dData.aplicaRetencionIslr === true;
+                                  const pctIslrActual = dData.porcentajeRetencionIslr || '2';
+                                  const etiquetaIslr = !aplicaIslr
+                                    ? 'Desactivado'
+                                    : pctIslrActual === 'Manual'
+                                      ? `${parseFloat(dData.porcentajeRetencionIslrManual) || 0}% s/ Base`
+                                      : `${pctIslrActual}% (${pctIslrActual === '2' ? 'Servicios' : 'Honorarios'})`;
+
+                                  return (
+                                    <div className="f-field calc retencion-islr-field">
+                                      <label>
+                                        Retención ISLR
+                                        <label className="toggle-switch-small">
+                                          <input 
+                                            type="checkbox" 
+                                            checked={aplicaIslr} 
+                                            onChange={(e) => manejarCambioDoc(docId, 'aplicaRetencionIslr', e.target.checked)}
+                                            disabled={!puedeEditar}
+                                          />
+                                          <span className="slider-small round"></span>
+                                        </label>
+                                      </label>
+                                      <div className={`retencion-iva-container ${!aplicaIslr ? 'disabled' : ''}`}>
+                                        <div className="retencion-pct-selector islr-pct-selector">
+                                          <button
+                                            type="button"
+                                            disabled={!puedeEditar || !aplicaIslr}
+                                            className={`pct-option islr-option ${pctIslrActual === '2' ? 'selected' : ''}`}
+                                            onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIslr', '2')}
+                                            title="Servicios (2%)"
+                                          >
+                                            2% Serv.
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={!puedeEditar || !aplicaIslr}
+                                            className={`pct-option islr-option ${pctIslrActual === '5' ? 'selected' : ''}`}
+                                            onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIslr', '5')}
+                                            title="Honorarios Profesionales (5%)"
+                                          >
+                                            5% Hon.
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={!puedeEditar || !aplicaIslr}
+                                            className={`pct-option islr-option ${pctIslrActual === 'Manual' ? 'selected' : ''}`}
+                                            onClick={() => manejarCambioDoc(docId, 'porcentajeRetencionIslr', 'Manual')}
+                                            title="Otro porcentaje de ISLR"
+                                          >
+                                            Otro %
+                                          </button>
+                                        </div>
+                                        <div className="auto-calc-display ret-islr">
+                                          <span className="auto-calc-icon">📋</span>
+                                          <span className="auto-calc-value">${parseFloat(dData.retencionIslr || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                          <span className="auto-calc-label">{etiquetaIslr}</span>
+                                        </div>
+                                      </div>
+                                      {aplicaIslr && pctIslrActual === 'Manual' && (
+                                        <div className="islr-manual-row">
+                                          <label>% ISLR Manual:</label>
+                                          <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={dData.porcentajeRetencionIslrManual || ''}
+                                            onChange={(e) => manejarCambioDoc(docId, 'porcentajeRetencionIslrManual', e.target.value)}
+                                            placeholder="Ej: 3"
+                                            disabled={!puedeEditar}
+                                          />
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                              </div>
                             )}
 
                             {/* ─── Total del Registro (Neto) ─── */}
                             <div className="f-field total-dia-field">
-                              <label>Total del Registro <span className="formula-hint">(Monto + IVA) − Ret. Municipal − Ret. IVA</span></label>
+                              <label>Total del Registro <span className="formula-hint">(Monto + IVA) − Ret. Municipal − Ret. IVA − Ret. ISLR</span></label>
                               <div className={`total-dia-display ${esResta ? 'resta' : 'suma'}`}>
                                 <span className="total-dia-sign">{esResta ? '−' : '+'}</span>
                                 <span className="total-dia-value">
@@ -707,6 +791,7 @@ const FichaProveedor = ({
                                       <span className="breakdown-item">+ IVA: ${(dData.tasaIva === 'Manual' ? (parseFloat(dData.ivaManual) || 0) : (Math.abs(parseFloat(dData.iva16) || 0) + Math.abs(parseFloat(dData.iva8) || 0))).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                                       <span className="breakdown-item subtract">− Ret.M: ${parseFloat(dData.retencion || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                                       <span className="breakdown-item subtract">− Ret.IVA: ${parseFloat(dData.retencionIva || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                                      <span className="breakdown-item subtract">− Ret.ISLR: ${parseFloat(dData.retencionIslr || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                                     </>
                                   )}
                                 </div>

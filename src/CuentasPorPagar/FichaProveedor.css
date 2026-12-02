@@ -679,17 +679,25 @@
 
 .auto-calc-display.ret-municipal { border-color: rgba(99, 102, 241, 0.3); background: rgba(99, 102, 241, 0.05); }
 .auto-calc-display.ret-iva { border-color: rgba(236, 72, 153, 0.3); background: rgba(236, 72, 153, 0.05); flex: 1; }
+.auto-calc-display.ret-islr { border-color: rgba(6, 182, 212, 0.3); background: rgba(6, 182, 212, 0.05); flex: 1; }
 .ret-municipal .auto-calc-value { color: #818cf8; font-weight: 800; font-family: monospace; }
 .ret-iva .auto-calc-value { color: #f472b6; font-weight: 800; font-family: monospace; }
+.ret-islr .auto-calc-value { color: #22d3ee; font-weight: 800; font-family: monospace; }
 .auto-calc-label { color: #64748b; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; margin-left: auto; }
 
-/* Retencion IVA logic */
+.auto-calc-display.disabled,
+.retencion-iva-container.disabled {
+  opacity: 0.45;
+}
+
+/* Retencion IVA / ISLR logic */
 .retencion-iva-container {
   display: flex;
   gap: 10px;
   align-items: stretch;
 }
 .retencion-pct-selector { display: flex; flex-direction: column; gap: 4px; width: 70px; }
+.retencion-pct-selector.islr-pct-selector { width: 82px; }
 .pct-option {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -706,6 +714,26 @@
   background: rgba(236, 72, 153, 0.15);
   color: #f472b6;
   border-color: #ec4899;
+}
+.pct-option.islr-option.selected {
+  background: rgba(6, 182, 212, 0.15);
+  color: #22d3ee;
+  border-color: #06b6d4;
+}
+.islr-manual-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.islr-manual-row label {
+  margin-left: 0;
+  white-space: nowrap;
+}
+.islr-manual-row input {
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  max-width: 110px;
 }
 
 /* Breakdown Total */

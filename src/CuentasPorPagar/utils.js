@@ -75,6 +75,52 @@ export function generarSemanas2025() {
   return semanas;
 }
 
+/**
+ * Calcula los montos desglosados y el total neto de un documento de registro diario.
+ */
+export const calcularDesgloseDocumento = (d = {}) => {
+  const base = parseFloat(d.monto) || 0;
+  const sign = base < 0 ? -1 : 1;
+  const absBase = Math.abs(base);
+
+  let absIva16 = 0;
+  let absIva8 = 0;
+  if (d.tasaIva === 'Manual') {
+    absIva16 = Math.abs(parseFloat(d.ivaManual) || 0);
+  } else {
+    absIva16 = Math.abs(parseFloat(d.iva16) || 0);
+    absIva8 = Math.abs(parseFloat(d.iva8) || 0);
+  }
+
+  const absRetencion = Math.abs(parseFloat(d.retencion) || 0);
+  const absRetencionIva = Math.abs(parseFloat(d.retencionIva) || 0);
+  const absRetencionIslr = Math.abs(parseFloat(d.retencionIslr) || 0);
+  const totalDocumentoNeto = (absBase + absIva16 + absIva8) - absRetencion - absRetencionIva - absRetencionIslr;
+
+  return {
+    base,
+    sign,
+    absBase,
+    absIva16,
+    absIva8,
+    absRetencion,
+    absRetencionIva,
+    absRetencionIslr,
+    totalDocumentoNeto
+  };
+};
+
+/**
+ * Devuelve la etiqueta legible del porcentaje de retención ISLR aplicado a un documento.
+ */
+export const obtenerEtiquetaRetencionIslr = (d = {}) => {
+  if (d.aplicaRetencionIslr !== true) return 'No';
+  if (d.porcentajeRetencionIslr === 'Manual') {
+    return `${parseFloat(d.porcentajeRetencionIslrManual) || 0}%`;
+  }
+  return `${d.porcentajeRetencionIslr || '2'}%`;
+};
+
 export const obtenerTotalesSemana = (proveedor, semanaKey) => {
   const registroSemana = proveedor.registroDiario?.[semanaKey] || {};
   let montoTotal = 0;
@@ -85,20 +131,7 @@ export const obtenerTotalesSemana = (proveedor, semanaKey) => {
     const registrosDia = Array.isArray(dia) ? dia : [dia];
 
     registrosDia.forEach(d => {
-      const base = parseFloat(d.monto) || 0;
-      const sign = base < 0 ? -1 : 1;
-      const absBase = Math.abs(base);
-      let absIva16 = 0, absIva8 = 0;
-      if (d.tasaIva === 'Manual') {
-        absIva16 = Math.abs(parseFloat(d.ivaManual) || 0);
-      } else {
-        absIva16 = Math.abs(parseFloat(d.iva16) || 0);
-        absIva8 = Math.abs(parseFloat(d.iva8) || 0);
-      }
-      const absRetencion = Math.abs(parseFloat(d.retencion) || 0);
-      const absRetencionIva = Math.abs(parseFloat(d.retencionIva) || 0);
-
-      const totalDocumentoNeto = (absBase + absIva16 + absIva8) - absRetencion - absRetencionIva;
+      const { sign, totalDocumentoNeto } = calcularDesgloseDocumento(d);
 
       if (d.tipoDocumento === 'Pago') {
         pagadoTotal += totalDocumentoNeto;
@@ -147,6 +180,87 @@ export const calcularSaldoPendienteGeneral = (proveedoresFiltrados, semanas) => 
   return proveedoresFiltrados.reduce((total, p) => total + calcularSaldoPendienteProveedor(p, semanas), 0);
 };
 
+const COLUMNAS_HISTORICO = [
+  'Fecha', 'Tipo de Documento', 'Nro Referencia',
+  'Monto Base', 'IVA 16%', 'IVA 8%', 'Ret. Municipal', 'Ret. IVA', '% Ret. IVA', 'Ret. ISLR', '% Ret. ISLR', 'Total Bruto',
+  'Pagado', 'Saldo Acumulado', 'Referencia/Pago', 'Observaciones'
+];
+
+const generarFilasTransaccionesProveedor = (p, semanas, incluirProveedor = false) => {
+  const todasLasTransacciones = [];
+  semanas.forEach(semana => {
+    const registroSemana = p.registroDiario?.[semana.key] || {};
+    Object.entries(registroSemana).forEach(([dk, diaData]) => {
+      if (diaData) {
+        const registrosDia = Array.isArray(diaData) ? diaData : [diaData];
+        registrosDia.forEach(dData => {
+          if (((parseFloat(dData.monto) || 0) !== 0 || (parseFloat(dData.pagado) || 0) !== 0)) {
+            todasLasTransacciones.push({ ...dData, dk });
+          }
+        });
+      }
+    });
+  });
+
+  todasLasTransacciones.sort((a, b) => {
+    const fechaA = new Date((a.fechaOperacion || a.dk) + 'T00:00:00');
+    const fechaB = new Date((b.fechaOperacion || b.dk) + 'T00:00:00');
+    return fechaA - fechaB;
+  });
+
+  const filas = [];
+  let saldoAcumulado = 0;
+
+  todasLasTransacciones.forEach(dData => {
+    const {
+      base,
+      sign,
+      absIva16,
+      absIva8,
+      absRetencion,
+      absRetencionIva,
+      absRetencionIslr,
+      totalDocumentoNeto
+    } = calcularDesgloseDocumento(dData);
+
+    let totalNeto = totalDocumentoNeto * sign;
+    let pagado = parseFloat(dData.pagado) || 0;
+
+    if (dData.tipoDocumento === 'Pago') {
+      pagado = Math.abs(totalNeto);
+      totalNeto = 0;
+    }
+
+    saldoAcumulado = saldoAcumulado + totalNeto - pagado;
+    const saldoMostrar = Math.max(0, saldoAcumulado);
+    const esPago = dData.tipoDocumento === 'Pago';
+
+    const fila = {
+      ...(incluirProveedor ? { 'Proveedor': p.nombre } : {}),
+      'Fecha': dData.fechaOperacion || dData.dk,
+      'Tipo de Documento': dData.tipoDocumento || 'Factura',
+      'Nro Referencia': dData.numeroFactura || '-',
+      'Monto Base': esPago ? 0 : base,
+      'IVA 16%': esPago ? 0 : (absIva16 * sign),
+      'IVA 8%': esPago ? 0 : (absIva8 * sign),
+      'Ret. Municipal': esPago ? 0 : (absRetencion * sign),
+      'Ret. IVA': esPago ? 0 : (absRetencionIva * sign),
+      '% Ret. IVA': dData.aplicaRetencionIva === false ? 'No' : (dData.porcentajeRetencionIva || '75') + '%',
+      'Ret. ISLR': esPago ? 0 : (absRetencionIslr * sign),
+      '% Ret. ISLR': esPago ? 'No' : obtenerEtiquetaRetencionIslr(dData),
+      'Total Bruto': totalNeto,
+      'Pagado': pagado,
+      'Saldo Acumulado': saldoMostrar,
+      'Referencia/Pago': dData.referencia || '-',
+      'Observaciones': dData.observaciones || ''
+    };
+
+    filas.push(fila);
+  });
+
+  return filas;
+};
+
 export const descargarReporteAnualExcel = (proveedores, semanas) => {
   // Hoja 1: Resumen
   const headersResumen = ['Proveedor', 'RIF', 'Encargado', 'Deuda Total Anual', 'Total Pagado Anual', 'Saldo Anual Pendiente'];
@@ -169,85 +283,14 @@ export const descargarReporteAnualExcel = (proveedores, semanas) => {
   });
 
   // Hoja 2: Histórico (por proveedor)
-  const headersHistorico = [
-    'Proveedor', 'Fecha', 'Tipo de Documento', 'Nro Referencia',
-    'Monto Base', 'IVA 16%', 'IVA 8%', 'Ret. Municipal', 'Ret. IVA', '% Ret. IVA', 'Total Bruto',
-    'Pagado', 'Saldo Acumulado', 'Referencia/Pago', 'Observaciones'
-  ];
+  const headersHistorico = ['Proveedor', ...COLUMNAS_HISTORICO];
   const filasHistorico = [];
 
   // Ordenar por proveedor
   const proveedoresOrdenados = [...proveedores].sort((a, b) => a.nombre.localeCompare(b.nombre));
 
   proveedoresOrdenados.forEach(p => {
-    let todasLasTransacciones = [];
-    semanas.forEach(semana => {
-      const registroSemana = p.registroDiario?.[semana.key] || {};
-      
-      Object.entries(registroSemana).forEach(([dk, diaData]) => {
-        if (diaData) {
-          const registrosDia = Array.isArray(diaData) ? diaData : [diaData];
-          registrosDia.forEach(dData => {
-            if (((parseFloat(dData.monto) || 0) !== 0 || (parseFloat(dData.pagado) || 0) !== 0)) {
-              todasLasTransacciones.push({ ...dData, dk });
-            }
-          });
-        }
-      });
-    });
-
-    todasLasTransacciones.sort((a, b) => {
-      const fechaA = new Date((a.fechaOperacion || a.dk) + 'T00:00:00');
-      const fechaB = new Date((b.fechaOperacion || b.dk) + 'T00:00:00');
-      return fechaA - fechaB;
-    });
-
-    let saldoAcumulado = 0;
-    todasLasTransacciones.forEach(dData => {
-      const base = parseFloat(dData.monto) || 0;
-      const sign = base < 0 ? -1 : 1;
-      const absBase = Math.abs(base);
-
-      let absIva16 = 0, absIva8 = 0;
-      if (dData.tasaIva === 'Manual') {
-        absIva16 = Math.abs(parseFloat(dData.ivaManual) || 0);
-      } else {
-        absIva16 = Math.abs(parseFloat(dData.iva16) || 0);
-        absIva8 = Math.abs(parseFloat(dData.iva8) || 0);
-      }
-
-      const absRet = Math.abs(parseFloat(dData.retencion) || 0);
-      const absRetIva = Math.abs(parseFloat(dData.retencionIva) || 0);
-      
-      let totalNeto = ((absBase + absIva16 + absIva8) - absRet - absRetIva) * sign;
-      let pagado = parseFloat(dData.pagado) || 0;
-
-      if (dData.tipoDocumento === 'Pago') {
-        pagado = Math.abs(totalNeto);
-        totalNeto = 0;
-      }
-
-      saldoAcumulado = saldoAcumulado + totalNeto - pagado;
-      const saldoMostrar = Math.max(0, saldoAcumulado);
-
-      filasHistorico.push({
-        'Proveedor': p.nombre,
-        'Fecha': dData.fechaOperacion || dData.dk,
-        'Tipo de Documento': dData.tipoDocumento || 'Factura',
-        'Nro Referencia': dData.numeroFactura || '-',
-        'Monto Base': dData.tipoDocumento === 'Pago' ? 0 : base,
-        'IVA 16%': dData.tipoDocumento === 'Pago' ? 0 : (absIva16 * sign),
-        'IVA 8%': dData.tipoDocumento === 'Pago' ? 0 : (absIva8 * sign),
-        'Ret. Municipal': dData.tipoDocumento === 'Pago' ? 0 : (absRet * sign),
-        'Ret. IVA': dData.tipoDocumento === 'Pago' ? 0 : (absRetIva * sign),
-        '% Ret. IVA': dData.aplicaRetencionIva === false ? 'No' : (dData.porcentajeRetencionIva || '75') + '%',
-        'Total Bruto': totalNeto,
-        'Pagado': pagado,
-        'Saldo Acumulado': saldoMostrar,
-        'Referencia/Pago': dData.referencia || '-',
-        'Observaciones': dData.observaciones || ''
-      });
-    });
+    filasHistorico.push(...generarFilasTransaccionesProveedor(p, semanas, true));
   });
 
   const wb = XLSX.utils.book_new();
@@ -277,84 +320,8 @@ export const descargarReporteAnualExcel = (proveedores, semanas) => {
 };
 
 export const descargarReporteProveedorCSV = (p, semanas) => {
-  const headers = [
-    'Fecha', 'Tipo de Documento', 'Nro Referencia',
-    'Monto Base', 'IVA 16%', 'IVA 8%', 'Ret. Municipal', 'Ret. IVA', '% Ret. IVA', 'Total Bruto',
-    'Pagado', 'Saldo Acumulado', 'Referencia/Pago', 'Observaciones'
-  ];
-
-  let todasLasTransacciones = [];
-
-  semanas.forEach(semana => {
-    const registroSemana = p.registroDiario?.[semana.key] || {};
-
-    Object.entries(registroSemana).forEach(([dk, diaData]) => {
-      if (diaData) {
-        const registrosDia = Array.isArray(diaData) ? diaData : [diaData];
-
-        registrosDia.forEach(dData => {
-          if (((parseFloat(dData.monto) || 0) !== 0 || (parseFloat(dData.pagado) || 0) !== 0)) {
-            todasLasTransacciones.push({ ...dData, dk });
-          }
-        });
-      }
-    });
-  });
-
-  // Ordenar cronológicamente
-  todasLasTransacciones.sort((a, b) => {
-    const fechaA = new Date((a.fechaOperacion || a.dk) + 'T00:00:00');
-    const fechaB = new Date((b.fechaOperacion || b.dk) + 'T00:00:00');
-    return fechaA - fechaB;
-  });
-
-  const filasTransactions = [];
-  let saldoAcumulado = 0;
-
-  todasLasTransacciones.forEach(dData => {
-    const base = parseFloat(dData.monto) || 0;
-    const sign = base < 0 ? -1 : 1;
-    const absBase = Math.abs(base);
-
-    let absIva16 = 0, absIva8 = 0;
-    if (dData.tasaIva === 'Manual') {
-      absIva16 = Math.abs(parseFloat(dData.ivaManual) || 0);
-    } else {
-      absIva16 = Math.abs(parseFloat(dData.iva16) || 0);
-      absIva8 = Math.abs(parseFloat(dData.iva8) || 0);
-    }
-
-    const absRet = Math.abs(parseFloat(dData.retencion) || 0);
-    const absRetIva = Math.abs(parseFloat(dData.retencionIva) || 0);
-    
-    let totalNeto = ((absBase + absIva16 + absIva8) - absRet - absRetIva) * sign;
-    let pagado = parseFloat(dData.pagado) || 0;
-
-    if (dData.tipoDocumento === 'Pago') {
-      pagado = Math.abs(totalNeto);
-      totalNeto = 0;
-    }
-
-    saldoAcumulado = saldoAcumulado + totalNeto - pagado;
-    const saldoMostrar = Math.max(0, saldoAcumulado);
-
-    filasTransactions.push({
-      'Fecha': dData.fechaOperacion || dData.dk,
-      'Tipo de Documento': dData.tipoDocumento || 'Factura',
-      'Nro Referencia': dData.numeroFactura || '-',
-      'Monto Base': dData.tipoDocumento === 'Pago' ? 0 : base,
-      'IVA 16%': dData.tipoDocumento === 'Pago' ? 0 : (absIva16 * sign),
-      'IVA 8%': dData.tipoDocumento === 'Pago' ? 0 : (absIva8 * sign),
-      'Ret. Municipal': dData.tipoDocumento === 'Pago' ? 0 : (absRet * sign),
-      'Ret. IVA': dData.tipoDocumento === 'Pago' ? 0 : (absRetIva * sign),
-      '% Ret. IVA': dData.aplicaRetencionIva === false ? 'No' : (dData.porcentajeRetencionIva || '75') + '%',
-      'Total Bruto': totalNeto,
-      'Pagado': pagado,
-      'Saldo Acumulado': saldoMostrar,
-      'Referencia/Pago': dData.referencia || '-',
-      'Observaciones': dData.observaciones || ''
-    });
-  });
+  const headers = COLUMNAS_HISTORICO;
+  const filasTransactions = generarFilasTransaccionesProveedor(p, semanas, false);
 
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(filasTransactions, { header: headers });

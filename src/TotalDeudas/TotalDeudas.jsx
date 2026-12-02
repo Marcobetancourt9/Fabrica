@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../../credentials';
 import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
-import { descargarReporteAnualExcel } from '../CuentasPorPagar/utils';
+import { descargarReporteAnualExcel, calcularDesgloseDocumento, obtenerEtiquetaRetencionIslr } from '../CuentasPorPagar/utils';
 import './TotalDeudas.css';
 
 const TotalDeudas = () => {
@@ -38,23 +38,9 @@ const TotalDeudas = () => {
                 const registrosDia = Array.isArray(diaData) ? diaData : [diaData];
                 registrosDia.forEach(reg => {
                   if (((parseFloat(reg.monto) || 0) !== 0 || (parseFloat(reg.pagado) || 0) !== 0)) {
-                    const base = parseFloat(reg.monto) || 0;
-                    const sign = base < 0 ? -1 : 1;
-                    const absBase = Math.abs(base);
-                    
-                    let absIva16 = 0, absIva8 = 0;
-                    if (reg.tasaIva === 'Manual') {
-                      absIva16 = Math.abs(parseFloat(reg.ivaManual) || 0);
-                    } else {
-                      absIva16 = Math.abs(parseFloat(reg.iva16) || 0);
-                      absIva8 = Math.abs(parseFloat(reg.iva8) || 0);
-                    }
-                    
-                    const absRet = Math.abs(parseFloat(reg.retencion) || 0);
-                    const absRetIva = Math.abs(parseFloat(reg.retencionIva) || 0);
+                    const { sign, totalDocumentoNeto } = calcularDesgloseDocumento(reg);
                     const pagado = parseFloat(reg.pagado) || 0;
-                    
-                    const totalNeto = ((absBase + absIva16 + absIva8) - absRet - absRetIva) * sign;
+                    const totalNeto = totalDocumentoNeto * sign;
                     const tipoDoc = reg.tipoDocumento || 'Factura';
                     
                     // Si es pago o nota de crédito, se considera pago (o resta de deuda)
@@ -121,7 +107,7 @@ const TotalDeudas = () => {
 
     const headers = [
       'Fecha', 'Tipo de Documento', 'Nro Referencia',
-      'Monto Base', 'IVA 16%', 'IVA 8%', 'Ret. Municipal', 'Ret. IVA', '% Ret. IVA', 'Total Bruto',
+      'Monto Base', 'IVA 16%', 'IVA 8%', 'Ret. Municipal', 'Ret. IVA', '% Ret. IVA', 'Ret. ISLR', '% Ret. ISLR', 'Total Bruto',
       'Pagado', 'Saldo Acumulado', 'Referencia/Pago', 'Observaciones'
     ];
 
@@ -160,23 +146,18 @@ const TotalDeudas = () => {
     let saldoAcumulado = 0;
 
     todasLasTransacciones.forEach(dData => {
-      const base = parseFloat(dData.monto) || 0;
-      const sign = base < 0 ? -1 : 1;
-      const absBase = Math.abs(base);
-      
-      let absIva16 = 0, absIva8 = 0;
-      if (dData.tasaIva === 'Manual') {
-         absIva16 = Math.abs(parseFloat(dData.ivaManual) || 0);
-      } else {
-         absIva16 = Math.abs(parseFloat(dData.iva16) || 0);
-         absIva8 = Math.abs(parseFloat(dData.iva8) || 0);
-      }
-      
-      const absRet = Math.abs(parseFloat(dData.retencion) || 0);
-      const absRetIva = Math.abs(parseFloat(dData.retencionIva) || 0);
+      const {
+        base,
+        sign,
+        absIva16,
+        absIva8,
+        absRetencion,
+        absRetencionIva,
+        absRetencionIslr,
+        totalDocumentoNeto
+      } = calcularDesgloseDocumento(dData);
       const pagado = parseFloat(dData.pagado) || 0;
-      
-      const totalNeto = ((absBase + absIva16 + absIva8) - absRet - absRetIva) * sign;
+      const totalNeto = totalDocumentoNeto * sign;
       
       saldoAcumulado = saldoAcumulado + totalNeto - pagado;
       const saldoMostrar = Math.max(0, saldoAcumulado);
@@ -190,9 +171,11 @@ const TotalDeudas = () => {
         formatearNum(base),
         formatearNum(absIva16 * sign),
         formatearNum(absIva8 * sign),
-        formatearNum(absRet * sign),
-        formatearNum(absRetIva * sign),
+        formatearNum(absRetencion * sign),
+        formatearNum(absRetencionIva * sign),
         `"${dData.aplicaRetencionIva === false ? 'No' : (dData.porcentajeRetencionIva || '75') + '%'}"`,
+        formatearNum(absRetencionIslr * sign),
+        `"${obtenerEtiquetaRetencionIslr(dData)}"`,
         formatearNum(totalNeto),
         formatearNum(pagado),
         formatearNum(saldoMostrar),
